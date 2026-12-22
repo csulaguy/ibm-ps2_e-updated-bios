@@ -7,7 +7,7 @@ CF="-m16 -march=i386 -Os -ffreestanding -fno-pic -fno-pie -fno-stack-protector -
 mkdir -p out
 gcc $CF -c crt0.S -o out/crt0.o
 gcc $CF -c bios.S -o out/bios.o
-gcc $CF -c psetup.c -o out/psetup.o
+gcc $CF $SETUP_CFLAGS -c psetup.c -o out/psetup.o
 ld -m elf_i386 -T link.ld -nostdlib --gc-sections -o out/psetup.elf out/crt0.o out/psetup.o out/bios.o
 objcopy -O binary -j .text -j .rodata -j .data out/psetup.elf out/psetup.bin
 ls -l out/psetup.bin

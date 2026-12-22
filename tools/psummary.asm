@@ -89,16 +89,18 @@ summary:
         mov si,s_date
         call putsat
         call putdate
+%ifndef NO_QUICKMEM
         mov dx,0F03h
         mov si,s_memt
         call putsat
         mov al,5Dh
         call cmosrd
-        mov si,s_full
+        mov si,s_quick
         test al,1
         jz .mt
-        mov si,s_quick
+        mov si,s_full
 .mt:    call puts
+%endif
         ; ---- right column
         mov dx,082Ah
         mov si,s_base

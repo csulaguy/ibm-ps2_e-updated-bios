@@ -26,14 +26,15 @@ def asm_qm():
                     os.path.join(HERE, 'quickmem.asm')], check=True)
     return open(out, 'rb').read()
 
-def setup_bin():
-    subprocess.run([os.path.join(HERE, '..', 'setup', 'build.sh')], check=True, stdout=subprocess.DEVNULL)
+def setup_bin(quickmem=True):
+    env = dict(os.environ, SETUP_CFLAGS='' if quickmem else '-DNO_QUICKMEM')
+    subprocess.run([os.path.join(HERE, '..', 'setup', 'build.sh')], check=True, stdout=subprocess.DEVNULL, env=env)
     return open(os.path.join(HERE, '..', 'setup', 'out', 'psetup.bin'), 'rb').read()
 
-def asm_sum(setup_len):
+def asm_sum(setup_len, quickmem=True):
     out = os.path.join(HERE, '..', 'build', 'psummary.bin')
     subprocess.run(['nasm', '-f', 'bin', f'-DSUM_ORG={SUM_ORG:#x}', f'-DSETUP_ORG={SETUP_ORG:#x}',
-                    f'-DSETUP_LEN={setup_len:#x}', '-o', out,
+                    f'-DSETUP_LEN={setup_len:#x}'] + ([] if quickmem else ['-DNO_QUICKMEM']) + ['-o', out,
                     os.path.join(HERE, 'psummary.asm')], check=True)
     return open(out, 'rb').read()
 
@@ -70,10 +71,10 @@ def build(src, date='12/12/97', quickmem=True):
     img[QM_ORG:QM_ORG + len(qm)] = qm
     if quickmem: put(img, 0x113A8, 'b90080', b'\xe8' + rel16(0x13A8, QM_ORG & 0xFFFF))
     # 4b. boot summary: F000:1DBB call 3D4Bh (last POST step before sti / int 19h) -> call stub
-    su = setup_bin()
+    su = setup_bin(quickmem)
     assert SETUP_ORG + len(su) <= SUM_ORG and set(img[SETUP_ORG:SETUP_ORG + len(su)]) == {0xCC}
     img[SETUP_ORG:SETUP_ORG + len(su)] = su
-    sm = asm_sum(len(su))
+    sm = asm_sum(len(su), quickmem)
     assert SUM_ORG + len(sm) <= XLAT_ORG and set(img[SUM_ORG:SUM_ORG + len(sm)]) == {0xCC}
     img[SUM_ORG:SUM_ORG + len(sm)] = sm
     so = STUB_ORG & 0xFFFF

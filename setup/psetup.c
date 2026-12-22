@@ -74,7 +74,7 @@ static const char *const o_xio[] = { "2100h", "2110h", "2120h", "2130h", "2140h"
 static const char *const o_aper[] = { "Disabled", "8 MB", "9 MB", "10 MB", "11 MB", "12 MB", "13 MB", "14 MB" };
 static const char *const o_cop[] = { "C7C00h - C7FFFh", "CFC00h - CFFFFh", "D7C00h - D7FFFh", "DFC00h - DFFFFh" };
 static const char *const o_rom[] = { "ROM", "RAM" };
-static const char *const o_memt[] = { "Full (IBM)", "Quick" };
+static const char *const o_memt[] = { "Full (IBM)", "Quick (experimental)" };
 static const char *const o_sumt[] = { "2 s", "3 s", "5 s", "10 s", "15 s", "20 s", "30 s" };
 static const u8 sumt_s[] = { 2, 3, 5, 10, 15, 20, 30 };
 
@@ -88,7 +88,7 @@ static const struct setting set[S_N] = {
     [S_APER] = { "Video 1 MB VRAM Aperture",  o_aper, 8, "Maps video memory below 16 MB. It takes that address range from system RAM: keep Disabled." },
     [S_COP]  = { "Video CoProcessor Registers", o_cop, 4, "Memory address of the XGA-2 coprocessor registers (and its ROM below them)." },
     [S_ROM]  = { "Video CoProcessor ROM/RAM", o_rom,  2, "IBM default RAM." },
-    [S_MEMT] = { "Memory Test",               o_memt, 2, "Quick: every 64 KB block is cleared and its first 128 bytes tested. Full: IBM's test." },
+    [S_MEMT] = { "Memory Test",               o_memt, 2, "Full: IBM's test. Quick (experimental, hung on hardware so far): clear each 64 KB block, test 128 bytes." },
     [S_SUMT] = { "Boot Summary Delay",        o_sumt, 7, "How long the boot summary waits for F1 before booting. Enter boots at once." },
 };
 
@@ -106,7 +106,7 @@ static int get(const u8 *c, int id) {
     case S_APER: i = c[0x21] >> 5; return i == 7 ? 0 : i + 1;
     case S_COP:  return (c[0x21] >> 3) & 3;
     case S_ROM:  return c[0x22] & 1;
-    case S_MEMT: return c[0x5D] & 1;
+    case S_MEMT: return !(c[0x5D] & 1);             /* bit 0 = 0: quick */
     case S_SUMT: {
         u8 v = c[0x5E], s = v & 0x1F;
         if ((v & 0xE0) == 0x80) for (i = 0; i < 7; i++) if (sumt_s[i] == s) return i;
@@ -130,7 +130,7 @@ static void put(u8 *c, int id, int v) {
     case S_APER: c[0x21] = (c[0x21] & 0x1F) | ((v == 0 ? 7 : v - 1) << 5); break;
     case S_COP:  c[0x21] = (c[0x21] & ~0x18) | (v << 3); break;
     case S_ROM:  c[0x22] = (c[0x22] & ~1) | v; break;
-    case S_MEMT: c[0x5D] = (c[0x5D] & ~1) | v; break;
+    case S_MEMT: c[0x5D] = (c[0x5D] & ~1) | !v; break;
     case S_SUMT: c[0x5E] = 0x80 | sumt_s[v]; break;
     }
 }
@@ -142,12 +142,12 @@ static int nchanged(void) { int i, n = 0; for (i = 0; i < S_N; i++) n += changed
  * the XGA-2 back where IBM's drivers for that system expect them. */
 struct preset { const char *name, *help; u8 v[S_N]; };
 static const struct preset presets[] = {
-    { "Load DOS / Windows 3.11 Settings", "Quick memory test, 2 s summary; IBM ports, XGA-2 at 2160h, aperture off",
-      { 4, 0, 1, 0, 6, 0, 3, 1, 1, 0 } },
-    { "Load OS/2 Warp Settings", "Quick memory test, 5 s summary; IBM ports, XGA-2 at 2160h for OS/2's XGA driver",
-      { 4, 0, 1, 0, 6, 0, 3, 1, 1, 2 } },
-    { "Load Windows 95 Settings", "Quick memory test, 3 s summary; IBM ports, XGA-2 at 2160h, aperture off",
-      { 4, 0, 1, 0, 6, 0, 3, 1, 1, 1 } },
+    { "Load DOS / Windows 3.11 Settings", "2 s summary; IBM ports, XGA-2 at 2160h, aperture off",
+      { 4, 0, 1, 0, 6, 0, 3, 1, 0, 0 } },
+    { "Load OS/2 Warp Settings", "5 s summary; IBM ports, XGA-2 at 2160h for OS/2's XGA driver",
+      { 4, 0, 1, 0, 6, 0, 3, 1, 0, 2 } },
+    { "Load Windows 95 Settings", "3 s summary; IBM ports, XGA-2 at 2160h, aperture off",
+      { 4, 0, 1, 0, 6, 0, 3, 1, 0, 1 } },
     { "Load IBM Defaults", "IBM's settings: 1.44 MB drive A, SERIAL_1, PARALLEL_1, XGA-2 2160h, full memory test",
       { 4, 0, 1, 0, 6, 0, 3, 1, 0, 2 } },
 };
@@ -225,7 +225,11 @@ static u32 num(const char *s, int n) { u32 v = 0; while (n--) v = v * 10 + *s++ 
 static const u8 pg_std[] = { R_DATE, R_TIME, S_FDA, S_FDB, 0xFF };
 static const u8 pg_dev[] = { S_SER, S_PAR, 0xFF };
 static const u8 pg_vid[] = { S_XIO, S_APER, S_COP, S_ROM, 0xFF };
+#ifdef NO_QUICKMEM
+static const u8 pg_boot[] = { S_SUMT, 0xFF };           /* this ROM has IBM's memory test only */
+#else
 static const u8 pg_boot[] = { S_MEMT, S_SUMT, 0xFF };
+#endif
 
 static void page(const char *title, const u8 *rows) {
     int n = 0, sel = 0, i;
@@ -313,7 +317,7 @@ void ps_return(void);
 void ps_main(void) {
     static const char *const left[] = { "Standard Setup", "Devices Setup", "Video (XGA-2) Setup", "Boot and Memory Setup" };
     static const char *const lhelp[] = { "Date, time, diskette drives", "Built-in serial and parallel ports",
-                                         "XGA-2 addresses, aperture, coprocessor ROM/RAM", "Memory test, boot summary delay" };
+                                         "XGA-2 addresses, aperture, coprocessor ROM/RAM", "Boot summary delay" };
     static const u8 *const lpages[] = { pg_std, pg_dev, pg_vid, pg_boot };
     static const char *const right2[] = { "Save Settings and Restart", "Exit Without Saving" };
     int col = 0, row = 0, i;
