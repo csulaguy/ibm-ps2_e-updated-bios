@@ -56,3 +56,12 @@
   memory test mode (5Dh) | base/ext memory, hard disks from the FDPT (MB, LBA/CHS), COM/LPT from the BDA; under
   the box the drive model (INT 13h AH=25h IDENTIFY to 0:7C00) and drive vs BIOS C/H/S. Countdown CMOS 5Eh
   (10xsssss, 2-30 s; default 5), Enter boots, Space holds. F1 setup comes with the setup module.
+
+## Setup (setup/psetup.c, gcc -m16, at E000:0100, ~10 KB; test: tools/setuptest.py)
+- F1 on the summary (or while held) copies it to 1000:0000 and far-calls it; Esc / Exit Without Saving returns
+  and the summary boots. F10 / Save: writes changed bytes 0Eh-7Fh, CRC 32h/33h, then 8042 reset (FEh), port 92h.
+- Pages: Standard (RTC date/time via INT 1Ah, written at once; diskette A/B -> 10h, 1Bh mirror, 14h count),
+  Devices (31h serial/parallel), Video (21h instance/aperture/coprocessor, 22h ROM/RAM), Boot and Memory (5Dh
+  memory test, 5Eh summary delay). Changed rows: marker + yellow, count on the main menu.
+- Presets: DOS/Win 3.11, OS/2 Warp, Win 95, IBM Defaults (table in psetup.c). They differ only in memory test and
+  summary delay: the E has no other settings that matter per OS; all reset ports/XGA to IBM's values.

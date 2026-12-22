@@ -1,7 +1,7 @@
 ; psummary.asm - PS/2 E (9533) boot summary screen, ThinkPad style (tpsetup summary_box layout)
 ; Far-called from a stub in F000's zero fill at the end of POST, right before IBM's INT 19h (F000:1DBB).
 ; Real mode, all registers and flags preserved. Countdown: CMOS 5Eh = 10xsssss (2-30 s), else 5 s.
-; Enter boots now, Space holds the screen until Enter.
+; F1 runs setup (copied to RAM), Enter boots now, Space holds the screen until Enter or F1.
         cpu 386
         bits 16
         org SUM_ORG
@@ -235,6 +235,8 @@ summary:
         jz .loop
         mov ah,00h
         int 16h
+        cmp ah,3Bh
+        je .setup
         cmp al,0Dh
         je .boot
         cmp al,' '
@@ -246,8 +248,12 @@ summary:
         call putsat
 .hold:  mov ah,00h
         int 16h
+        cmp ah,3Bh
+        je .setup
         cmp al,0Dh
         jne .hold
+        jmp .boot
+.setup: call runsetup
 .boot:  call clr24
         mov ah,02h
         mov bh,0
@@ -260,6 +266,31 @@ summary:
         popad
         popf
         retf
+
+; F1: copy the setup program (C, setup/psetup.c) from E000:SETUP_ORG to 1000:0000 and far-call it. It returns
+; only for "Exit Without Saving" (F10 restarts the machine); then we boot.
+runsetup:
+        push ds
+        push es
+        push si
+        push di
+        push cx
+        push word 0E000h
+        pop ds
+        push word 1000h
+        pop es
+        mov si,SETUP_ORG
+        xor di,di
+        mov cx,SETUP_LEN
+        cld
+        rep movsb
+        call 1000h:0000h
+        pop cx
+        pop di
+        pop si
+        pop es
+        pop ds
+        ret
 
 ; ---------------------------------------------------------------- helpers (DS = CS, GS = video, BL = attr)
 ; DH = row, DL = col -> DI
@@ -608,8 +639,8 @@ s_inst   db 'Installed', 0
 s_hdmodel db 'Hard Disk C: ', 0
 s_rep    db '  Drive reports C/H/S ', 0
 s_uses   db 'BIOS uses C/H/S ', 0
-s_press  db 'Press <Enter> to boot now, <Space> to hold ... ', 0
-s_held   db 'Held. Press <Enter> to boot.', 0
+s_press  db 'Press <F1> for SETUP, <Enter> to boot now, <Space> to hold ... ', 0
+s_held   db 'Held. Press <F1> for SETUP or <Enter> to boot.', 0
 fdtab    dw f0, f1, f2, f3, f4, f5, f6, f7
 f0       db 'None', 0
 f1       db '360 KB 5', 0ACh, '"', 0

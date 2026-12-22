@@ -9,3 +9,4 @@ dump/
 *.img
 *.iso
 __pycache__/
+setup/out/

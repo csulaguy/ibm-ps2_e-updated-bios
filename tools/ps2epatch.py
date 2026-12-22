@@ -8,6 +8,7 @@ import sys, subprocess, hashlib, os, argparse, struct
 
 IBM_SHA = 'f1a0f44bfeff04305330ae8dc7792359c0eb835b04b679143482ed0a7e995898'
 QM_ORG = 0x1DF00            # F000:DF00, end of the zero fill at F000:CBFE-DFFF
+SETUP_ORG = 0x0100          # E000:0100, setup program (setup/psetup.c), copied to 1000:0000 by F1
 SUM_ORG = 0xA000            # E000:A000, boot summary (tools/psummary.asm)
 STUB_ORG = 0x1DF40          # F000:DF40, stub: IBM's call 3D4B, then far call E000:SUM_ORG
 XLAT_ORG = 0xB800            # E000:B800, in the CC filler right below IBM's code at E000:C0D0
@@ -25,9 +26,14 @@ def asm_qm():
                     os.path.join(HERE, 'quickmem.asm')], check=True)
     return open(out, 'rb').read()
 
-def asm_sum():
+def setup_bin():
+    subprocess.run([os.path.join(HERE, '..', 'setup', 'build.sh')], check=True, stdout=subprocess.DEVNULL)
+    return open(os.path.join(HERE, '..', 'setup', 'out', 'psetup.bin'), 'rb').read()
+
+def asm_sum(setup_len):
     out = os.path.join(HERE, '..', 'build', 'psummary.bin')
-    subprocess.run(['nasm', '-f', 'bin', f'-DSUM_ORG={SUM_ORG:#x}', '-o', out,
+    subprocess.run(['nasm', '-f', 'bin', f'-DSUM_ORG={SUM_ORG:#x}', f'-DSETUP_ORG={SETUP_ORG:#x}',
+                    f'-DSETUP_LEN={setup_len:#x}', '-o', out,
                     os.path.join(HERE, 'psummary.asm')], check=True)
     return open(out, 'rb').read()
 
@@ -64,7 +70,10 @@ def build(src, date='12/12/97', quickmem=True):
     img[QM_ORG:QM_ORG + len(qm)] = qm
     if quickmem: put(img, 0x113A8, 'b90080', b'\xe8' + rel16(0x13A8, QM_ORG & 0xFFFF))
     # 4b. boot summary: F000:1DBB call 3D4Bh (last POST step before sti / int 19h) -> call stub
-    sm = asm_sum()
+    su = setup_bin()
+    assert SETUP_ORG + len(su) <= SUM_ORG and set(img[SETUP_ORG:SETUP_ORG + len(su)]) == {0xCC}
+    img[SETUP_ORG:SETUP_ORG + len(su)] = su
+    sm = asm_sum(len(su))
     assert SUM_ORG + len(sm) <= XLAT_ORG and set(img[SUM_ORG:SUM_ORG + len(sm)]) == {0xCC}
     img[SUM_ORG:SUM_ORG + len(sm)] = sm
     so = STUB_ORG & 0xFFFF
