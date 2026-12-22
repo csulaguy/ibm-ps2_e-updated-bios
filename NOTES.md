@@ -49,3 +49,10 @@
 - Patch: 13A8 mov cx,8000h -> call DF00 (quickmem.asm v3: zero-fills the block, CX = 40h when CMOS 5Dh bit 0 = 1).
   Must read CMOS with index DDh (bit 7 set): F000:2025 restores NMI mask from bit 7; v1/v2 used 5Dh -> NMI on -> hang.
   is 1 and 8000h when 0. 5Dh is FF until our setup writes it, so quick is the default.
+
+## Boot summary (tools/psummary.asm at E000:A000, test: tools/sumtest.py)
+- Hook: F000:1DBB call 3D4Bh (last step before sti / int 19h) -> F000:DF40 stub: call 3D4B, call far E000:A000, ret.
+- ThinkPad tpsetup layout: box with CPU, NPU, floppies (CMOS 10h), XGA I/O (CMOS 21h), part number, BIOS date,
+  memory test mode (5Dh) | base/ext memory, hard disks from the FDPT (MB, LBA/CHS), COM/LPT from the BDA; under
+  the box the drive model (INT 13h AH=25h IDENTIFY to 0:7C00) and drive vs BIOS C/H/S. Countdown CMOS 5Eh
+  (10xsssss, 2-30 s; default 5), Enter boots, Space holds. F1 setup comes with the setup module.

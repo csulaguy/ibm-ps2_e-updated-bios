@@ -4,10 +4,12 @@
 Adds LBA-assisted translation for IDE drives over 528 MB (tools/xlat.asm), a quick memory test
 (tools/quickmem.asm, CMOS 5Dh bit 0) and sets a new BIOS date
 (IBM's UPDTFLSH refuses a flash with the same date). IBM's strings, part number and model bytes stay."""
-import sys, subprocess, hashlib, os, argparse
+import sys, subprocess, hashlib, os, argparse, struct
 
 IBM_SHA = 'f1a0f44bfeff04305330ae8dc7792359c0eb835b04b679143482ed0a7e995898'
 QM_ORG = 0x1DF00            # F000:DF00, end of the zero fill at F000:CBFE-DFFF
+SUM_ORG = 0xA000            # E000:A000, boot summary (tools/psummary.asm)
+STUB_ORG = 0x1DF40          # F000:DF40, stub: IBM's call 3D4B, then far call E000:SUM_ORG
 XLAT_ORG = 0xB800            # E000:B800, in the CC filler right below IBM's code at E000:C0D0
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -21,6 +23,12 @@ def asm_qm():
     out = os.path.join(HERE, '..', 'build', 'quickmem.bin')
     subprocess.run(['nasm', '-f', 'bin', f'-DQM_ORG={QM_ORG & 0xFFFF:#x}', '-o', out,
                     os.path.join(HERE, 'quickmem.asm')], check=True)
+    return open(out, 'rb').read()
+
+def asm_sum():
+    out = os.path.join(HERE, '..', 'build', 'psummary.bin')
+    subprocess.run(['nasm', '-f', 'bin', f'-DSUM_ORG={SUM_ORG:#x}', '-o', out,
+                    os.path.join(HERE, 'psummary.asm')], check=True)
     return open(out, 'rb').read()
 
 def put(img, off, old, new):
@@ -55,6 +63,15 @@ def build(src, date='12/12/97', quickmem=True):
     assert not qm or set(img[QM_ORG:QM_ORG + len(qm)]) == {0}
     img[QM_ORG:QM_ORG + len(qm)] = qm
     if quickmem: put(img, 0x113A8, 'b90080', b'\xe8' + rel16(0x13A8, QM_ORG & 0xFFFF))
+    # 4b. boot summary: F000:1DBB call 3D4Bh (last POST step before sti / int 19h) -> call stub
+    sm = asm_sum()
+    assert SUM_ORG + len(sm) <= XLAT_ORG and set(img[SUM_ORG:SUM_ORG + len(sm)]) == {0xCC}
+    img[SUM_ORG:SUM_ORG + len(sm)] = sm
+    so = STUB_ORG & 0xFFFF
+    stub = b'\xe8' + rel16(so, 0x3D4B) + b'\x9a' + struct.pack('<HH', SUM_ORG, 0xE000) + b'\xc3'
+    assert set(img[STUB_ORG:STUB_ORG + len(stub)]) == {0}
+    img[STUB_ORG:STUB_ORG + len(stub)] = stub
+    put(img, 0x11DBB, 'e88d1f', b'\xe8' + rel16(0x1DBB, so))
     # 5. date: every copy of 03/31/93 (E000 C2CF, C345 and F000:FFF5)
     d = date.encode()
     hits = [i for i in range(len(img) - 8) if img[i:i + 8] == b'03/31/93']
