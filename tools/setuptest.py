@@ -10,6 +10,7 @@ from unicorn.x86_const import *
 K = dict(F1=0x3B00, F10=0x4400, ENTER=0x1C0D, ESC=0x011B, UP=0x4800, DOWN=0x5000, LEFT=0x4B00, RIGHT=0x4D00,
          PGUP=0x4900, PGDN=0x5100, Y=0x1579, N=0x316E, SPACE=0x3920)
 class Reset(Exception): pass
+class Boot(Exception): pass
 class M(E.Machine):
     def __init__(s, img, drv, cmos, keys, shots):
         super().__init__(img, drv)
@@ -53,6 +54,7 @@ class M(E.Machine):
                 if s.nkey in s.shots: s.screens.append((s.keys[0], s.screen()))
                 s.nkey += 1
                 w(UC_X86_REG_AX, K[s.keys.pop(0)])
+        elif intno == 0x19: raise Boot()
         else: raise RuntimeError(f'INT {intno:#x} AH={ah:#x}')
 
 def run(img, keys, shots):
@@ -66,11 +68,12 @@ def run(img, keys, shots):
     struct.pack_into('<H', bda, 0x0E, E.EBDA); struct.pack_into('<H', bda, 0x10, 0x4425)
     bda[0x49] = 3; bda[0x75] = 1
     u.mem_write(0x400, bytes(bda))
-    u.mem_write(0x600, b'\x9a' + struct.pack('<HH', 0xA000, 0xE000) + b'\xf4')
-    m.regs(ss=0, sp=0x7000, cs=0, ds=0, es=0)
-    end = 'returned to boot'
-    try: u.emu_start(0x600, 0x605, count=200_000_000)
+    # start where POST does: F000:1DBB (call far E000:summary entry / int 19h), DS = 40h like POST
+    m.regs(ss=0, sp=0x7000, cs=0xF000, ds=0x40, es=0)
+    end = 'ran off without INT 19h'
+    try: u.emu_start(0xF1DBB, 0, count=200_000_000)
     except Reset: end = 'RESET (F10 save)'
+    except Boot: end = f'INT 19h reached (boot), SP={u.reg_read(UC_X86_REG_SP):#x}'
     return m, end, cmos
 
 if __name__ == '__main__':

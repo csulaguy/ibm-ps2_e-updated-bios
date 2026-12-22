@@ -6,6 +6,16 @@
         bits 16
         org SUM_ORG
 
+; Entry, far-called from F000:1DBB, which was "call 3D4Bh / sti / int 19h / hlt" and is now
+; "call far E000:SUM_ORG / int 19h". IBM's 3D4Bh (cache setup) is a near routine in F000: we reach it with a
+; far jump and a return address pointing at a RETF that is already in IBM's code (F000:3633), which brings us
+; back here. No new code in F000: its zero fill at CC00-DFFF is POST scratch RAM (segment FCC0 at F000:4FB5).
+entry:
+        push cs
+        push word .back
+        push word 3633h                 ; F000:3633 = retf
+        jmp 0F000h:3D4Bh
+.back:  sti
 summary:
         pushf
         pushad
