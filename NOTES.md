@@ -69,3 +69,11 @@
   memory test, 5Eh summary delay). Changed rows: marker + yellow, count on the main menu.
 - Presets: DOS/Win 3.11, OS/2 Warp, Win 95, IBM Defaults (table in psetup.c). They differ only in memory test and
   summary delay: the E has no other settings that matter per OS; all reset ports/XGA to IBM's values.
+
+## Setup 1.1 (12/18/97 test build)
+- Same screens as tpsetup: header "BIOS SETUP UTILITIES", two-column main menu with key-legend box and help bar,
+  setting pages with the "Available Options" panel, Y/N boxes, F2/F3 color schemes (tpsetup's 8; saved at once
+  in CMOS 5Fh as A0h|n, outside the CRC range), System Information page (CPU, memory, drives with IDENTIFY and
+  BIOS geometry, ports, XGA-2, INT 15h C0h IDs).
+- Boot summary matches the ThinkPad's: title line "... Setup 1.1", left column CPU/NPU/clock/drive A/display/
+  part number/date, prompt "Press <F1> for SETUP, <Enter> to boot now ... n" (Space still holds, undocumented).

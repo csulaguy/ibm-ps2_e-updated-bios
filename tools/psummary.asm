@@ -48,6 +48,8 @@ summary:
         mov si,s_bios
         call puts
         call putdate
+        mov si,s_setver
+        call puts
         ; box
         call drawbox
         mov bl,0Fh
@@ -68,18 +70,14 @@ summary:
         mov si,s_inst
 .np:    call puts
         mov dx,0A03h
+        mov si,s_clk
+        call putsat
+        mov dx,0B03h
         mov si,s_fda
         call putsat
         mov al,10h
         call cmosrd
-        push ax
         shr al,4
-        call putfd
-        mov dx,0B03h
-        mov si,s_fdb
-        call putsat
-        pop ax
-        and al,0Fh
         call putfd
         mov dx,0C03h
         mov si,s_disp
@@ -620,8 +618,10 @@ hline:  call putc
         mov al,cl
         jmp putc
 
-s_title  db 'IBM Personal System/2 E (9533)', 0
-s_bios   db '   BIOS 61G3112 ', 0
+s_title  db 'IBM PS/2 E (9533)', 0
+s_bios   db '  BIOS 61G3112 ', 0
+s_setver db '  Setup 1.1', 0
+s_clk    db 'Processor Clock    : 50 MHz', 0
 s_boxt   db 'System Configuration  -  IBM PS/2 E (9533)', 0
 s_cpu    db 'Main Processor     : IBM 486SLC2', 0
 s_npu    db 'Numeric Processor  : ', 0
@@ -651,7 +651,7 @@ s_inst   db 'Installed', 0
 s_hdmodel db 'Hard Disk C: ', 0
 s_rep    db '  Drive reports C/H/S ', 0
 s_uses   db 'BIOS uses C/H/S ', 0
-s_press  db 'Press <F1> for SETUP, <Enter> to boot now, <Space> to hold ... ', 0
+s_press  db 'Press <F1> for SETUP, <Enter> to boot now ... ', 0
 s_held   db 'Held. Press <F1> for SETUP or <Enter> to boot.', 0
 fdtab    dw f0, f1, f2, f3, f4, f5, f6, f7
 f0       db 'None', 0

@@ -8,7 +8,7 @@ from unicorn import UcError
 from unicorn.x86_const import *
 
 K = dict(F1=0x3B00, F10=0x4400, ENTER=0x1C0D, ESC=0x011B, UP=0x4800, DOWN=0x5000, LEFT=0x4B00, RIGHT=0x4D00,
-         PGUP=0x4900, PGDN=0x5100, Y=0x1579, N=0x316E, SPACE=0x3920)
+         PGUP=0x4900, PGDN=0x5100, Y=0x1579, F2=0x3C00, F3=0x3D00, N=0x316E, SPACE=0x3920)
 class Reset(Exception): pass
 class Boot(Exception): pass
 class M(E.Machine):
