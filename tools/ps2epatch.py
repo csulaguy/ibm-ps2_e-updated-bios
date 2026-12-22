@@ -24,7 +24,7 @@ def put(img, off, old, new):
 def rel16(at, target):        # E8/E9 at 'at' (E000 offsets)
     return ((target - (at + 3)) & 0xFFFF).to_bytes(2, 'little')
 
-def build(src, date='12/12/99'):
+def build(src, date='12/12/97'):
     img = bytearray(src)
     assert hashlib.sha256(src).hexdigest() == IBM_SHA, 'not IBM 61G3112 03/31/93'
     code = asm()
@@ -57,7 +57,7 @@ def build(src, date='12/12/99'):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument('src'); ap.add_argument('dst'); ap.add_argument('--date', default='12/12/99')
+    ap.add_argument('src'); ap.add_argument('dst'); ap.add_argument('--date', default='12/12/97')
     a = ap.parse_args()
     out = build(open(a.src, 'rb').read(), a.date)
     open(a.dst, 'wb').write(out)

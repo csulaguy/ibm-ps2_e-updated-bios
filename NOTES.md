@@ -18,7 +18,7 @@
   xlat at DD4D (CALL, logical CHS -> LBA or physical CHS for sector functions 02-04, 0A-0C), geo08 at DED4.
 - tools/emutest.py runs IBM's code in Unicorn with a fake ATA drive (.venv): stock reproduces 993x16x63 for the
   2 GB card; patched gives 1016x64x63 (2 GB), 995x128x63 (4 GB), 1024x255x63 (8 GB), reads/writes on the right LBA.
-- Build: python3 tools/ps2epatch.py 'ibm/$0002000.FL2' build/ps2e-xlat-121299.FL2 (date 12/12/99).
+- Build: python3 tools/ps2epatch.py 'ibm/$0002000.FL2' build/ps2e-xlat-121297.FL2 (date 12/12/97).
   /root/ps2eflash.img = Starter Disk with that file in place of IBM's (543 bytes differ). /root/ps2erestore.img = stock.
 
 ## Settings (SC.EXE captures 2026-12-22, /root/ps2e_2 + photos)
