@@ -28,10 +28,16 @@
   1Bh mirrors 10h; 1Ch/1Dh = 10h when drive 2 = external 360 KB. 14h bits 7-6 = number of diskettes - 1.
 - 0Eh bit 5 = POST configuration mismatch (set when the external 360s were absent).
 - 21h (SC routine 422A builds it): bits 2-0 = XGA instance (Video I/O 2100h + 10h*n: 6 = 2160 default),
-  bits 4-3 = 1 MB VRAM aperture (11 = disabled, 00 = 8 MB, 01 = 9 MB: inferred),
-  bits 7-5 = coprocessor registers (7 = DFC00 default, 0 = C7C00, 1 = CFC00: inferred; SC treats 7 specially).
+  bits 4-3 = coprocessor ROM/registers: ROM C6000h + n*8000h, registers C7C00 + n*8000 (11 = DFC00 default,
+  10 = D7C00, 01 = CFC00, 00 = C7C00), bits 7-5 = 1 MB VRAM aperture at (8 + n) MB, 7 = disabled (default).
   BIOS F000:B20E reads 21h & 7 for the XGA instance.
 - 22h bit 0 = coprocessor ROM/RAM select (1 = RAM default, 0 = ROM); other bits stay 1.
-- Serial / parallel: 34h bit 4 (1 with SERIAL_1/PARALLEL_1, 0 with serial disabled + PARALLEL_2): needs one more capture.
+- 31h = system board POS 102h image: bit 0 board enable, bit 1 diskette, bit 2 serial enable, bit 3 serial select
+  (1 = SERIAL_1, 0 = SERIAL_2), bit 4 parallel enable, bits 6-5 parallel (00 = PARALLEL_1, 01 = _2, 10 = _3),
+  bit 7 parallel mode. Default 9F. (34h bit 4 dropped to 0 once with serial disabled + PARALLEL_2: unexplained.)
+- 32h/33h = CRC-16/CCITT (poly 1021h, init FFFFh, no reflection) over 10h-31h, big-endian (32h = high byte).
+  Verified on all 7 distinct captures. Anything the setup writes in 10h-31h must update it.
+- Free for the new setup: 5Dh-79h (29 bytes) stay FF in every capture, and neither BIOS nor SC.EXE addresses
+  them (BIOS uses 00-3F, 54, 7A-7E; SC uses 0E-22, 31, 35, 36, 42, 53-56, 5B, 5C).
 - POST-computed, not settings: 17h/18h and 35h/36h = extended memory KB (aperture at 8/9 MB cuts it to 7/8 MB),
   31h-33h and 40h/41h change with everything (checksums/CRC), 4Bh-54h = memory map.
