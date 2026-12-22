@@ -32,7 +32,7 @@ def put(img, off, old, new):
 def rel16(at, target):        # E8/E9 at 'at' (E000 offsets)
     return ((target - (at + 3)) & 0xFFFF).to_bytes(2, 'little')
 
-def build(src, date='12/12/97'):
+def build(src, date='12/12/97', quickmem=True):
     img = bytearray(src)
     assert hashlib.sha256(src).hexdigest() == IBM_SHA, 'not IBM 61G3112 03/31/93'
     code = asm()
@@ -51,10 +51,10 @@ def build(src, date='12/12/97'):
     assert old[:3] == bytes.fromhex('268b07') and old[-2:] == bytes.fromhex('fece')
     put(img, 0xDED4, bytes(old), b'\xe8' + rel16(0xDED4, GEO) + b'\x90' * (len(old) - 3))
     # 4. quick memory test: F000:13A8 mov cx,8000h -> call quickcx
-    qm = asm_qm()
-    assert set(img[QM_ORG:QM_ORG + len(qm)]) == {0}
+    qm = asm_qm() if quickmem else b''
+    assert not qm or set(img[QM_ORG:QM_ORG + len(qm)]) == {0}
     img[QM_ORG:QM_ORG + len(qm)] = qm
-    put(img, 0x113A8, 'b90080', b'\xe8' + rel16(0x13A8, QM_ORG & 0xFFFF))
+    if quickmem: put(img, 0x113A8, 'b90080', b'\xe8' + rel16(0x13A8, QM_ORG & 0xFFFF))
     # 5. date: every copy of 03/31/93 (E000 C2CF, C345 and F000:FFF5)
     d = date.encode()
     hits = [i for i in range(len(img) - 8) if img[i:i + 8] == b'03/31/93']
@@ -71,8 +71,9 @@ def build(src, date='12/12/97'):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('src'); ap.add_argument('dst'); ap.add_argument('--date', default='12/12/97')
+    ap.add_argument('--no-quickmem', action='store_true')
     a = ap.parse_args()
-    out = build(open(a.src, 'rb').read(), a.date)
+    out = build(open(a.src, 'rb').read(), a.date, not a.no_quickmem)
     open(a.dst, 'wb').write(out)
     src = open(a.src, 'rb').read()
     diff = [i for i in range(len(out)) if out[i] != src[i]]
