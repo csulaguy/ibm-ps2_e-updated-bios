@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """ps2epatch.py - build a modified PS/2 E (9533) BIOS from IBM's $0002000.FL2 (61G3112, 03/31/93).
   python3 ps2epatch.py IN.FL2 OUT.FL2 [--date MM/DD/YY]
-Adds LBA-assisted translation for IDE drives over 528 MB (tools/xlat.asm) and sets a new BIOS date
+Adds LBA-assisted translation for IDE drives over 528 MB (tools/xlat.asm), a quick memory test
+(tools/quickmem.asm, CMOS 5Dh bit 0) and sets a new BIOS date
 (IBM's UPDTFLSH refuses a flash with the same date). IBM's strings, part number and model bytes stay."""
 import sys, subprocess, hashlib, os, argparse
 
 IBM_SHA = 'f1a0f44bfeff04305330ae8dc7792359c0eb835b04b679143482ed0a7e995898'
+QM_ORG = 0x1DF00            # F000:DF00, end of the zero fill at F000:CBFE-DFFF
 XLAT_ORG = 0xB800            # E000:B800, in the CC filler right below IBM's code at E000:C0D0
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -13,6 +15,12 @@ def asm():
     out = os.path.join(HERE, '..', 'build', 'xlat.bin')
     subprocess.run(['nasm', '-f', 'bin', f'-DXLAT_ORG={XLAT_ORG:#x}', '-o', out,
                     os.path.join(HERE, 'xlat.asm')], check=True)
+    return open(out, 'rb').read()
+
+def asm_qm():
+    out = os.path.join(HERE, '..', 'build', 'quickmem.bin')
+    subprocess.run(['nasm', '-f', 'bin', f'-DQM_ORG={QM_ORG & 0xFFFF:#x}', '-o', out,
+                    os.path.join(HERE, 'quickmem.asm')], check=True)
     return open(out, 'rb').read()
 
 def put(img, off, old, new):
@@ -42,13 +50,18 @@ def build(src, date='12/12/97'):
     old = img[0xDED4:0xDEEF]
     assert old[:3] == bytes.fromhex('268b07') and old[-2:] == bytes.fromhex('fece')
     put(img, 0xDED4, bytes(old), b'\xe8' + rel16(0xDED4, GEO) + b'\x90' * (len(old) - 3))
-    # 4. date: every copy of 03/31/93 (E000 C2CF, C345 and F000:FFF5)
+    # 4. quick memory test: F000:13A8 mov cx,8000h -> call quickcx
+    qm = asm_qm()
+    assert set(img[QM_ORG:QM_ORG + len(qm)]) == {0}
+    img[QM_ORG:QM_ORG + len(qm)] = qm
+    put(img, 0x113A8, 'b90080', b'\xe8' + rel16(0x13A8, QM_ORG & 0xFFFF))
+    # 5. date: every copy of 03/31/93 (E000 C2CF, C345 and F000:FFF5)
     d = date.encode()
     hits = [i for i in range(len(img) - 8) if img[i:i + 8] == b'03/31/93']
     assert len(hits) == 3, hits
     for i in hits:
         img[i:i + 8] = d
-    # 5. checksums: each 64 KB half sums to 00, fix-up byte at its last byte
+    # 6. checksums: each 64 KB half sums to 00, fix-up byte at its last byte
     for base in (0, 0x10000):
         img[base + 0xFFFF] = 0
         img[base + 0xFFFF] = (-sum(img[base:base + 0x10000])) & 0xFF

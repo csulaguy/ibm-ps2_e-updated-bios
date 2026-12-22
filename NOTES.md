@@ -41,3 +41,10 @@
   them (BIOS uses 00-3F, 54, 7A-7E; SC uses 0E-22, 31, 35, 36, 42, 53-56, 5B, 5C).
 - POST-computed, not settings: 17h/18h and 35h/36h = extended memory KB (aperture at 8/9 MB cuts it to 7/8 MB),
   31h-33h and 40h/41h change with everything (checksums/CRC), 4Bh-54h = memory map.
+
+## Quick memory test (tools/quickmem.asm at F000:DF00)
+- POST tests extended memory per 64 KB block in protected mode: loop F000:133F-13D6, block test F000:56C2
+  (CX = words: 8000h = whole block; data-line patterns, FF00 byte lanes, AA55 fill + read back, parity check),
+  second pass 13F6-1451 only checks the first word. Ctrl+Alt+Del ([40:72] = 1234h) already skips all of it.
+- Patch: 13A8 mov cx,8000h -> call DF00, which picks CX = 40h (first 128 bytes of each block) when CMOS 5Dh bit 0
+  is 1 and 8000h when 0. 5Dh is FF until our setup writes it, so quick is the default.
