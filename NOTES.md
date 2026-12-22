@@ -1,0 +1,37 @@
+# PS/2 E (9533) BIOS 61G3112
+
+- IBM image: ibm/$0002000.FL2 (03/31/93, Starter Disk L7GT05A). 128 KB raw, E000 + F000 halves, each sums to 00
+  (fix-up byte at xFFFF). Flash = this file. EPROM (J22 out) = same code dated 03/17/93.
+- Settings: SC.EXE keeps them in PS/2 extended NVRAM (74h/75h index, 76h data), not in CMOS.
+
+## Fixed disk (E000 half)
+- INT 13h fixed-disk entry E000:DC26 (floppy -> INT 40h). Dispatcher DCDF, function table DC93.
+- POST: D995 = INT 13h AH=25h (IDENTIFY to 0:7C00) and the FDPT built in the EBDA at [40:0E]:3D (drive 0) / 4D:
+  [0] cyl [2] heads [5] precomp [8] control [9] multi [0A] [0C] [0E] spt [0F] from IDENTIFY. Physical geometry.
+- Task file: DD4D-DD6F fills bp-8 sector, bp-7/-6 cylinder, bp-5 drive/head; E101 writes bp-0Ah..bp-4 to 1F1-1F7.
+- AH=08 (DEBD) returns (cyl-2) in 10 bits: 4066 cyl wraps to 993 (the "528 MB limit": 2 GB card = 489 MB).
+- AH=09 (DF0B) INIT DRIVE PARAMETERS from the FDPT. AH=15 (DE7D) = heads*spt*(cyl-1).
+- Waits: INT 15h AH=90h, then BDA 8Eh bit 7 (IRQ 14 handler E31C). After a write IBM checks 1F2 == 0.
+
+## Translation (tools/xlat.asm at E000:B800, tools/ps2epatch.py)
+- FDPT stays physical; [4] = logical heads (32/64/128/255, 0 = none), [7] bit0 = LBA. post hook at D9FB (JMP),
+  xlat at DD4D (CALL, logical CHS -> LBA or physical CHS for sector functions 02-04, 0A-0C), geo08 at DED4.
+- tools/emutest.py runs IBM's code in Unicorn with a fake ATA drive (.venv): stock reproduces 993x16x63 for the
+  2 GB card; patched gives 1016x64x63 (2 GB), 995x128x63 (4 GB), 1024x255x63 (8 GB), reads/writes on the right LBA.
+- Build: python3 tools/ps2epatch.py 'ibm/$0002000.FL2' build/ps2e-xlat-121299.FL2 (date 12/12/99).
+  /root/ps2eflash.img = Starter Disk with that file in place of IBM's (543 bytes differ). /root/ps2erestore.img = stock.
+
+## Settings (SC.EXE captures 2026-12-22, /root/ps2e_2 + photos)
+- Extended NVRAM (74h/75h/76h) reads all FF on the E; SC only uses it on other models. Everything is in CMOS.
+- BIOS CMOS helpers: F000:2025/2040 read (AL = index, bit 7 forced = NMI off), F000:205B/2063 write (AH = value).
+- 10h: diskette types, high nibble = drive 0, low nibble = drive 1 (4 = 1.44 MB, 6 = 2.88 MB, 1 = 360 KB 5.25").
+  1Bh mirrors 10h; 1Ch/1Dh = 10h when drive 2 = external 360 KB. 14h bits 7-6 = number of diskettes - 1.
+- 0Eh bit 5 = POST configuration mismatch (set when the external 360s were absent).
+- 21h (SC routine 422A builds it): bits 2-0 = XGA instance (Video I/O 2100h + 10h*n: 6 = 2160 default),
+  bits 4-3 = 1 MB VRAM aperture (11 = disabled, 00 = 8 MB, 01 = 9 MB: inferred),
+  bits 7-5 = coprocessor registers (7 = DFC00 default, 0 = C7C00, 1 = CFC00: inferred; SC treats 7 specially).
+  BIOS F000:B20E reads 21h & 7 for the XGA instance.
+- 22h bit 0 = coprocessor ROM/RAM select (1 = RAM default, 0 = ROM); other bits stay 1.
+- Serial / parallel: 34h bit 4 (1 with SERIAL_1/PARALLEL_1, 0 with serial disabled + PARALLEL_2): needs one more capture.
+- POST-computed, not settings: 17h/18h and 35h/36h = extended memory KB (aperture at 8/9 MB cuts it to 7/8 MB),
+  31h-33h and 40h/41h change with everything (checksums/CRC), 4Bh-54h = memory map.

@@ -1,0 +1,11 @@
+# IBM's BIOS and diskettes, machine dumps and build output stay local
+ibm/
+build/
+dump/
+.venv/
+*.FL2
+*.BIN
+*.bin
+*.img
+*.iso
+__pycache__/

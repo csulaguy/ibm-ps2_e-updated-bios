@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""ps2epatch.py - build a modified PS/2 E (9533) BIOS from IBM's $0002000.FL2 (61G3112, 03/31/93).
+  python3 ps2epatch.py IN.FL2 OUT.FL2 [--date MM/DD/YY]
+Adds LBA-assisted translation for IDE drives over 528 MB (tools/xlat.asm) and sets a new BIOS date
+(IBM's UPDTFLSH refuses a flash with the same date). IBM's strings, part number and model bytes stay."""
+import sys, subprocess, hashlib, os, argparse
+
+IBM_SHA = 'f1a0f44bfeff04305330ae8dc7792359c0eb835b04b679143482ed0a7e995898'
+XLAT_ORG = 0xB800            # E000:B800, in the CC filler right below IBM's code at E000:C0D0
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+def asm():
+    out = os.path.join(HERE, '..', 'build', 'xlat.bin')
+    subprocess.run(['nasm', '-f', 'bin', f'-DXLAT_ORG={XLAT_ORG:#x}', '-o', out,
+                    os.path.join(HERE, 'xlat.asm')], check=True)
+    return open(out, 'rb').read()
+
+def put(img, off, old, new):
+    old = bytes.fromhex(old) if isinstance(old, str) else old
+    assert img[off:off + len(old)] == old, f'unexpected bytes at {off:#x}: {img[off:off+len(old)].hex()}'
+    assert len(new) == len(old)
+    img[off:off + len(new)] = new
+
+def rel16(at, target):        # E8/E9 at 'at' (E000 offsets)
+    return ((target - (at + 3)) & 0xFFFF).to_bytes(2, 'little')
+
+def build(src, date='12/12/99'):
+    img = bytearray(src)
+    assert hashlib.sha256(src).hexdigest() == IBM_SHA, 'not IBM 61G3112 03/31/93'
+    code = asm()
+    end = XLAT_ORG + len(code)
+    assert end <= 0xC0D0 and set(img[XLAT_ORG:end]) == {0xCC}, 'filler area not free'
+    img[XLAT_ORG:end] = code
+    POST, XLAT, GEO = XLAT_ORG, XLAT_ORG + 3, XLAT_ORG + 6
+    # 1. end of the FDPT builder: clc / pop si / pop ds / ret  ->  jmp post
+    put(img, 0xD9FB, 'f85e1fc3', b'\xe9' + rel16(0xD9FB, POST) + b'\x90')
+    # 2. task-file register setup DD4D-DD6F (push ax ... pop ax)  ->  call xlat + nops
+    old = img[0xDD4D:0xDD70]
+    assert old[:4] == bytes.fromhex('508ac124') and old[-1] == 0x58
+    put(img, 0xDD4D, bytes(old), b'\xe8' + rel16(0xDD4D, XLAT) + b'\x90' * (len(old) - 3))
+    # 3. INT 13h AH=08 geometry DED4-DEEE  ->  call geo08 + nops
+    old = img[0xDED4:0xDEEF]
+    assert old[:3] == bytes.fromhex('268b07') and old[-2:] == bytes.fromhex('fece')
+    put(img, 0xDED4, bytes(old), b'\xe8' + rel16(0xDED4, GEO) + b'\x90' * (len(old) - 3))
+    # 4. date: every copy of 03/31/93 (E000 C2CF, C345 and F000:FFF5)
+    d = date.encode()
+    hits = [i for i in range(len(img) - 8) if img[i:i + 8] == b'03/31/93']
+    assert len(hits) == 3, hits
+    for i in hits:
+        img[i:i + 8] = d
+    # 5. checksums: each 64 KB half sums to 00, fix-up byte at its last byte
+    for base in (0, 0x10000):
+        img[base + 0xFFFF] = 0
+        img[base + 0xFFFF] = (-sum(img[base:base + 0x10000])) & 0xFF
+        assert sum(img[base:base + 0x10000]) & 0xFF == 0
+    return bytes(img)
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('src'); ap.add_argument('dst'); ap.add_argument('--date', default='12/12/99')
+    a = ap.parse_args()
+    out = build(open(a.src, 'rb').read(), a.date)
+    open(a.dst, 'wb').write(out)
+    src = open(a.src, 'rb').read()
+    diff = [i for i in range(len(out)) if out[i] != src[i]]
+    print(f'{a.dst}: {len(diff)} bytes changed, sha256 {hashlib.sha256(out).hexdigest()}')
