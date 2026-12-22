@@ -46,5 +46,6 @@
 - POST tests extended memory per 64 KB block in protected mode: loop F000:133F-13D6, block test F000:56C2
   (CX = words: 8000h = whole block; data-line patterns, FF00 byte lanes, AA55 fill + read back, parity check),
   second pass 13F6-1451 only checks the first word. Ctrl+Alt+Del ([40:72] = 1234h) already skips all of it.
-- Patch: 13A8 mov cx,8000h -> call DF00, which picks CX = 40h (first 128 bytes of each block) when CMOS 5Dh bit 0
+- Patch: 13A8 mov cx,8000h -> call DF00 (quickmem.asm v3: zero-fills the block, CX = 40h when CMOS 5Dh bit 0 = 1).
+  Must read CMOS with index DDh (bit 7 set): F000:2025 restores NMI mask from bit 7; v1/v2 used 5Dh -> NMI on -> hang.
   is 1 and 8000h when 0. 5Dh is FF until our setup writes it, so quick is the default.

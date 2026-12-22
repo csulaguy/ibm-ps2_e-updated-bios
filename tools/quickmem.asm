@@ -5,14 +5,16 @@
 ; F000:13A8 mov cx,8000h -> call quickcx. CMOS 5Dh bit 0 = 1 (also the FF of a never-set byte): zero the whole
 ; block in one pass (ES = block selector, limit FFFFh), then let IBM's test run on the first 128 bytes, whose
 ; tail zeroes them again -> same end state as the full test. Bit 0 = 0: IBM's full test.
-; v1 (no zero fill) hung after 640 KB on hardware.
+; v1 and v2 hung after 640 KB on hardware: they passed index 5Dh, and IBM's helper F000:2025 takes the NMI
+; mask from bit 7 of the index (it reselects 0Fh with that bit), so they re-enabled NMI in protected mode with no
+; NMI handler. POST always passes indexes with bit 7 set (8Eh, D4h); so does this one now.
         cpu 386
         bits 16
         org QM_ORG
 CMOSRD  equ 2025h
 quickcx:
         push ax
-        mov al,5Dh
+        mov al,0DDh                     ; 5Dh with bit 7 set: IBM's helper leaves NMI masked
         call CMOSRD
         test al,1
         jz .full
